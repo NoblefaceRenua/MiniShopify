@@ -2,8 +2,10 @@ package org.example.minishopify.web;
 
 import jakarta.validation.Valid;
 import org.example.minishopify.model.Product;
+import org.example.minishopify.model.ProductReview;
 import org.example.minishopify.model.Shop;
 import org.example.minishopify.repository.ShopRepository;
+import org.example.minishopify.service.ProductReviewService;
 import org.example.minishopify.service.ProductService;
 import org.example.minishopify.service.ShopService;
 import org.springframework.stereotype.Controller;
@@ -18,12 +20,15 @@ public class MerchantController {
     private final ShopRepository shopRepository;
     private final ShopService shops;
     private final ProductService products;
+    private final ProductReviewService reviews;
 
     public MerchantController(ShopRepository shopRepository, ShopService shops,
-                              ProductService products) {
+                              ProductService products,
+                              ProductReviewService reviews) {
         this.shopRepository = shopRepository;
         this.shops = shops;
         this.products = products;
+        this.reviews = reviews;
     }
 
     @GetMapping
@@ -65,7 +70,18 @@ public class MerchantController {
     @GetMapping("/shops/{id}")
     public String showShop(@PathVariable Long id, Model model) {
         model.addAttribute("shop", shops.getShop(id));
-        model.addAttribute("products", products.listProducts(id));
+
+        var productList = products.listProducts(id);
+        model.addAttribute("products", productList);
+
+        var productReviews = new java.util.HashMap<Long, java.util.List<ProductReview>>();
+
+        for (Product product : productList) {
+            productReviews.put(product.getId(), reviews.getReviews(product.getId()));
+        }
+
+        model.addAttribute("productReviews", productReviews);
+
         return "merchant/shop";
     }
 
