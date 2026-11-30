@@ -2,7 +2,6 @@ package org.example.minishopify.web;
 
 import jakarta.validation.Valid;
 import org.example.minishopify.model.Product;
-import org.example.minishopify.model.ProductReview;
 import org.example.minishopify.model.Shop;
 import org.example.minishopify.repository.ShopRepository;
 import org.example.minishopify.service.ProductReviewService;
@@ -70,17 +69,7 @@ public class MerchantController {
     @GetMapping("/shops/{id}")
     public String showShop(@PathVariable Long id, Model model) {
         model.addAttribute("shop", shops.getShop(id));
-
-        var productList = products.listProducts(id);
-        model.addAttribute("products", productList);
-
-        var productReviews = new java.util.HashMap<Long, java.util.List<ProductReview>>();
-
-        for (Product product : productList) {
-            productReviews.put(product.getId(), reviews.getReviews(product.getId()));
-        }
-
-        model.addAttribute("productReviews", productReviews);
+        model.addAttribute("products", products.listProducts(id));
 
         return "merchant/shop";
     }
@@ -145,6 +134,7 @@ public class MerchantController {
             return "merchant/product-edit";
         }
         redirect.addFlashAttribute("message", "Product updated.");
-        return "redirect:/merchant/shops/" + id;
+        return "redirect:/merchant/shops/" + id
+                + "/product-review/" + productId;
     }
 }

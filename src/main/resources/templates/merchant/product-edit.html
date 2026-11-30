@@ -2,7 +2,10 @@
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Edit product</title><link rel="stylesheet" th:href="@{/style.css}"></head>
 <body><main>
-    <a th:href="@{/merchant/shops/{id}(id=${shop.id})}">Back to shop</a>
+    <a th:href="@{/merchant/shops/{id}/product-review/{productId}
+    (id=${shop.id}, productId=${product.id})}">
+        Back to product
+    </a>
     <h1>Edit product</h1>
     <p>Shop: <span th:text="${shop.name}"></span></p>
     <form th:action="@{/merchant/shops/{id}/products/{pid}(id=${shop.id},pid=${product.id})}"
