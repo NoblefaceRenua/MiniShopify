@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <title th:text="${product.name}"></title>
+  <link rel="stylesheet" th:href="@{/style.css}">
+</head>
+<body>
+<main>
+
+  <a class="back-link"
+     th:href="@{/merchant/shops/{id}(id=${shop.id})}">
+    ← Back to shop
+  </a>
+
+  <p class="success" th:if="${reviewMessage}"
+     th:text="${reviewMessage}"></p>
+
+  <p class="error" th:if="${reviewError}"
+     th:text="${reviewError}"></p>
+
+  <!-- Product details -->
+  <article class="product-details">
+
+    <img class="product-image"
+         th:src="@{/products/{id}/image(id=${product.id})}"
+         th:alt="${product.name}">
+
+    <div>
+      <h1 th:text="${product.name}"></h1>
+
+      <p th:text="${product.description}"></p>
+
+      <h2>
+        CAD $<span th:text="${#numbers.formatDecimal(product.price, 1, 2)}"></span>
+      </h2>
+
+      <p>
+        In stock:
+        <span th:text="${product.inventoryQuantity}"></span>
+      </p>
+
+      <div class="product-actions">
+        <a class="button"
+           th:href="@{/merchant/shops/{id}/products/{pid}/edit
+                   (id=${shop.id}, pid=${product.id})}">
+          Edit Product
+        </a>
+
+        <form method="post"
+              th:action="@{/merchant/shops/{id}/products/{pid}/delete
+                      (id=${shop.id}, pid=${product.id})}"
+              onsubmit="return confirm('Delete this product?');">
+
+          <button class="delete-button" type="submit">
+            Delete Product
+          </button>
+        </form>
+      </div>
+    </div>
+  </article>
+
+  <!-- Customer reviews -->
+  <section class="reviews-section">
+
+    <h2>Customer Reviews</h2>
+
+    <p th:if="${#lists.isEmpty(reviews)}">
+      No reviews yet. Be the first to leave one!
+    </p>
+
+    <div class="reviews-list"
+         th:unless="${#lists.isEmpty(reviews)}">
+
+      <div class="review-card"
+           th:each="review : ${reviews}">
+
+        <div class="review-header">
+          <strong th:text="${review.customerName}"></strong>
+
+          <span class="review-rating"
+                th:text="${review.rating + ' / 5 ★'}">
+                    </span>
+        </div>
+
+        <p class="review-comment"
+           th:text="${review.comment}"></p>
+
+        <small th:text="${#temporals.format(review.createdAt, 'MMM d, yyyy - h:mm a')}"></small>
+      </div>
+    </div>
+
+    <!-- Review submission form -->
+    <h2>Leave a Review</h2>
+
+    <form method="post"
+          th:action="@{/merchant/shops/{id}/product-review/{pid}/reviews
+              (id=${shop.id}, pid=${product.id})}">
+
+      <label for="customerName">Your Name</label>
+      <input id="customerName"
+             name="customerName"
+             type="text"
+             maxlength="100"
+             required>
+
+      <label for="rating">Rating</label>
+      <select id="rating" name="rating" required>
+        <option value="5">5 - Excellent</option>
+        <option value="4">4 - Good</option>
+        <option value="3">3 - Average</option>
+        <option value="2">2 - Poor</option>
+        <option value="1">1 - Terrible</option>
+      </select>
+
+      <label for="comment">Your Review</label>
+      <textarea id="comment"
+                name="comment"
+                maxlength="1000"
+                required></textarea>
+
+      <button type="submit">Submit Review</button>
+    </form>
+
+  </section>
+</main>
+</body>
+</html>
