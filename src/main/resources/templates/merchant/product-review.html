@@ -86,7 +86,7 @@
         <p class="review-comment"
            th:text="${review.comment}"></p>
 
-        <small th:text="${review.createdAt}"></small>
+        <small th:text="${#temporals.format(review.createdAt, 'MMM d, yyyy - h:mm a')}"></small>
       </div>
     </div>
 
