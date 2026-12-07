@@ -1,11 +1,25 @@
-# Mini-Shopify - Milestone 1 merchant prototype
+# Mini-Shopify
 
-This contribution implements the merchant side: create a shop, add products with
-actual picture uploads, and view the saved shop catalog. The customer side can use
-the same Shop and Product models and repositories.
+Mini-Shopify is a simplified e-commerce application developed
+as part of the SYSC 4806 course. The application allows
+merchants to create and manage shops, list products, and
+manage their inventory. Customers can browse shops, explore
+products, and submit product reviews.
+
+The application is built using Spring Boot and Thymeleaf,
+with PostgreSQL for relational data and MongoDB Atlas for
+product reviews. It is deployed on Microsoft Azure.
 
 ### Here is the link to the MiniShopify application 
 [Minishopify](https://minishopify4806-aygwdka8gyhag3bg.northcentralus-01.azurewebsites.net/merchant)
+
+## Project Management
+
+The team uses GitHub Projects to track development tasks,
+weekly scrums, feature implementations, and project progress
+across all three milestones.
+
+[GitHub Kanban Board](https://github.com/users/NoblefaceRenua/projects/4/views/1)
 
 ## Run in IntelliJ
 
@@ -54,59 +68,69 @@ in-memory H2 database and do not erase your application's saved data.
   nonnegative inventory.
 - MVC integration tests and a service unit test.
 - GitHub Actions workflow to test and package on pushes and pull requests.
+- Shop search by name and category/tags.
+- Dedicated product details page.
+- Customer product reviews and ratings.
+- MongoDB Atlas integration for product review storage.
+- PostgreSQL integration for shop and product persistence.
+- Automated unit and integration testing.
+- Application deployment on Microsoft Azure.
 
-## Prototype limitations and teammate scope
+## Known Limitations
 
-This is a shared merchant prototype: there is no login, merchant ownership check,
-or access control. Anyone with the URL can create shops and add products. Shop
-names are not unique. Categories/tags are a comma-separated string in `Shop.tags`.
-There is no product editing/deletion, customer search, customer-facing shop page,
-cart, checkout, order model, payment, or inventory decrement during purchase yet.
-The merchant catalog is a preview of saved products. Do not treat stock validation
-on product creation as the final purchase-inventory rule.
+Mini-Shopify is an academic e-commerce application with a
+limited scope. The application does not currently implement
+user authentication, merchant ownership verification, or
+role-based access control.
+
+Real-world payment processing is outside the scope of
+the project. Product reviews can be submitted without
+a verified customer account.
 
 See [INTEGRATION.md](INTEGRATION.md) before combining contributions.
 
-## Local persistence
+## Data Persistence
 
-The default database is a persistent H2 file under `./data/`. Products, pictures,
-and shops survive a normal stop/start. Do not commit these database files. Run
-the app from the same working directory to reuse that data.
+Mini-Shopify uses two database technologies:
 
-H2 is suitable for this single-instance prototype. Before introducing multiple
-app instances, use a shared database and plan transactional checkout/inventory
-handling. Hibernate `ddl-auto=update` is a prototype convenience; use versioned
-schema migrations as the application grows.
+- PostgreSQL: Stores shops, products, product images,
+  and associated relational data.
+- MongoDB Atlas: Stores customer product reviews and ratings.
 
-## Azure setup (not deployed by this ZIP)
+The application uses a separate in-memory H2 database
+for relational database testing.
 
-Create a separate App Service for Mini-Shopify; the previous AddressBook deployment
-is a different app. Choose Java SE with Java 17 or 21 and the course's Free F1 plan
-where your subscription permits it. Connect your team repository's `main` branch
-through Deployment Center, and keep tests enabled in the generated Maven build.
+Database credentials and connection strings are configured
+through environment variables and are not committed to
+the repository.
 
-In App Service environment variables, set:
+## Azure Deployment
 
-```text
-SPRING_PROFILES_ACTIVE=azure
-```
+Mini-Shopify is deployed on Microsoft Azure App Service.
 
-The Azure profile stores the H2 file at `/home/minishopify`, under App Service's
-persistent home directory. This design is for one instance. Confirm persistence
-by restarting the app and checking that a test shop and picture still load.
+The deployed application uses PostgreSQL for relational
+data and MongoDB Atlas for product reviews. Database
+connections and application settings are configured
+through Azure App Service environment variables.
 
-No Azure credentials or deployment secrets are included. Actual deployment and
-the live URL must be set up by your team. The included CI workflow builds and
-tests; it does not deploy on its own.
+GitHub Actions is used to automate application builds
+and testing.
+
+No database credentials or deployment secrets are
+committed to the repository.
 
 ## Demo
 
-1. Open `/merchant`, then Create a shop.
-2. Enter a name, description, and tags; save.
-3. Add a product with a small PNG/JPEG, price `19.95`, inventory `8`.
-4. Confirm that the catalog shows its details and uploaded picture.
-5. Add another shop and confirm its catalog starts empty.
-6. Show the tests, reviewed feature PR, green CI, and your live Azure version.
+1. Open the deployed Mini-Shopify application.
+2. Create a shop with a name, description, and tags.
+3. Add products with images, prices, and inventory quantities.
+4. Browse the available shops and product catalogs.
+5. Search for shops using names or tags.
+6. Open a product's details page.
+7. Submit a product review and rating.
+8. Verify that the review persists after refreshing the page.
+9. Demonstrate automated tests, GitHub Actions, and
+   the Kanban board.
 
 ## Model UML
 
@@ -134,7 +158,7 @@ classDiagram
     Shop "1" <-- "0..*" Product : belongs to
 ```
 
-## H2 database schema
+## PostgreSQL database schema
 
 Hibernate generates these tables from the entities. Physical column names use
 Spring Boot's default naming strategy.
@@ -163,3 +187,33 @@ erDiagram
 All listed columns are non-null. IDs are generated by the database. A product
 holds the foreign key `shop_id`; `Shop` has no collection field in this version.
 Fetch a shop's products through `ProductRepository`.
+
+## MongoDB Database
+
+MongoDB Atlas is used to store customer product reviews.
+
+Each review contains a product identifier, customer name,
+rating, review content, and submission timestamp.
+
+The product identifier associates each review with its
+corresponding product stored in PostgreSQL.
+
+## Next Steps
+
+Although Mini-Shopify has reached its final milestone,
+several improvements could be considered for future development:
+
+- Introduce user authentication and role-based access control
+  for merchants and customers.
+- Implement merchant ownership and shop-specific permissions.
+- Enhance product search with advanced filtering and sorting.
+- Introduce verified customer reviews and review moderation.
+- Integrate a secure payment gateway to support real-world
+  transactions.
+- Expand automated test coverage for additional edge cases
+  and user interactions.
+- Improve application scalability, monitoring, and performance.
+
+These improvements are outside the scope of the final
+milestone but represent potential directions for future
+development.
