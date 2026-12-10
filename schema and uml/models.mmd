@@ -1,0 +1,51 @@
+classDiagram
+    class Shop {
+        <<Entity>>
+        -Long id
+        -String name
+        -String description
+        -String tags
+        +getId() Long
+        +getName() String
+        +getDescription() String
+        +getTags() String
+        +update(String name, String description, String tags) void
+    }
+    class Product {
+        <<Entity>>
+        -Long id
+        -String name
+        -String description
+        -BigDecimal price
+        -int inventoryQuantity
+        -byte[] imageData
+        -String imageContentType
+        -Shop shop
+        +getId() Long
+        +getName() String
+        +getDescription() String
+        +getPrice() BigDecimal
+        +getInventoryQuantity() int
+        +getImageData() byte[]
+        +getImageContentType() String
+        +getShop() Shop
+        +update(String name, String description, BigDecimal price, int inventoryQuantity) void
+        +replaceImage(byte[] imageData, String imageContentType) void
+    }
+    class ProductReview {
+        <<Document>>
+        -String id
+        -Long productId
+        -String customerName
+        -int rating
+        -String comment
+        -LocalDateTime createdAt
+        +getId() String
+        +getProductId() Long
+        +getCustomerName() String
+        +getRating() int
+        +getComment() String
+        +getCreatedAt() LocalDateTime
+    }
+    Product "0..*" --> "1" Shop : shop
+    ProductReview ..> Product : productId logical reference
