@@ -1,0 +1,18 @@
+erDiagram
+    SHOPS ||--o{ PRODUCTS : contains
+    SHOPS {
+        bigint id PK "generated identity; NOT NULL"
+        varchar(100) name "NOT NULL"
+        varchar(1000) description "NOT NULL"
+        varchar(250) tags "NOT NULL"
+    }
+    PRODUCTS {
+        bigint id PK "generated identity; NOT NULL"
+        varchar(100) name "NOT NULL"
+        varchar(1000) description "NOT NULL"
+        numeric price "precision 12, scale 2; NOT NULL"
+        integer inventory_quantity "NOT NULL"
+        bytea image_data "NOT NULL"
+        varchar(30) image_content_type "NOT NULL"
+        bigint shop_id FK "NOT NULL"
+    }
