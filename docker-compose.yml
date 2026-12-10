@@ -1,4 +1,4 @@
-# Local PostgreSQL for development: docker compose up -d
+# Local databases for development: docker compose up -d
 # Local-only credentials. Azure uses its own, set in App Service environment variables.
 services:
   postgres:
@@ -18,5 +18,18 @@ services:
       timeout: 5s
       retries: 10
 
+  mongodb:
+    image: mongo:8.0
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - minishopify-mongodb-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
 volumes:
   minishopify-postgres-data:
+  minishopify-mongodb-data:

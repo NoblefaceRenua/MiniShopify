@@ -81,4 +81,64 @@ class ShopPagesTest {
                 .andExpect(model().attributeHasFieldErrors("shopForm", "tags"));
         assertEquals(0, shops.count());
     }
+
+    @Test
+    void shopEditLinkAndPrefilledFormWork() throws Exception {
+        Shop saved = shop("Book Nook");
+        String shopUrl = "/merchant/shops/" + saved.getId();
+        mvc.perform(get(shopUrl))
+                .andExpect(content().string(containsString("href=\"" + shopUrl + "/edit\"")));
+        mvc.perform(get(shopUrl + "/edit"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("action=\"" + shopUrl + "/edit\"")))
+                .andExpect(content().string(containsString("value=\"Book Nook\"")))
+                .andExpect(content().string(containsString("href=\"" + shopUrl + "\"")));
+    }
+
+    @Test
+    void shopEditUpdatesDetailsAndNormalizesTags() throws Exception {
+        Shop saved = shop("Book Nook");
+        String shopUrl = "/merchant/shops/" + saved.getId();
+        mvc.perform(post(shopUrl + "/edit")
+                        .param("name", " New Book Nook ")
+                        .param("description", " Used books ")
+                        .param("tags", "Books, vintage, BOOKS"))
+                .andExpect(redirectedUrl(shopUrl))
+                .andExpect(flash().attribute("message", "Shop updated."));
+        Shop updated = shops.findById(saved.getId()).orElseThrow();
+        assertEquals("New Book Nook", updated.getName());
+        assertEquals("Used books", updated.getDescription());
+        assertEquals("books, vintage", updated.getTags());
+    }
+
+    @Test
+    void invalidShopEditKeepsExistingDetailsAndShowsErrors() throws Exception {
+        Shop saved = shop("Book Nook");
+        mvc.perform(post("/merchant/shops/" + saved.getId() + "/edit")
+                        .param("name", " ").param("description", "Changed").param("tags", "books"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("merchant/shop-edit"))
+                .andExpect(model().attributeHasFieldErrors("shopForm", "name"));
+        assertEquals("Book Nook", shops.findById(saved.getId()).orElseThrow().getName());
+        assertEquals("Shop description", shops.findById(saved.getId()).orElseThrow().getDescription());
+    }
+
+    @Test
+    void commaOnlyShopEditTagsAreRejectedWithoutSaving() throws Exception {
+        Shop saved = shop("Book Nook");
+        mvc.perform(post("/merchant/shops/" + saved.getId() + "/edit")
+                        .param("name", "Changed").param("description", "Changed").param("tags", ", ,"))
+                .andExpect(status().isOk())
+                .andExpect(model().attributeHasFieldErrors("shopForm", "tags"));
+        assertEquals("Book Nook", shops.findById(saved.getId()).orElseThrow().getName());
+    }
+
+    @Test
+    void missingShopCannotBeEdited() throws Exception {
+        mvc.perform(get("/merchant/shops/999999/edit")).andExpect(status().isNotFound());
+        mvc.perform(post("/merchant/shops/999999/edit")
+                        .param("name", "Missing").param("description", "Missing").param("tags", "books"))
+                .andExpect(status().isNotFound());
+        assertEquals(0, shops.count());
+    }
 }
