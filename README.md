@@ -1,162 +1,329 @@
-# Mini-Shopify - Milestone 1 merchant prototype
+# Mini-Shopify
 
-This contribution implements the merchant side: create a shop, add products with
-actual picture uploads, and view the saved shop catalog. The customer side can use
-the same Shop and Product models and repositories.
+Mini-Shopify is a simplified e-commerce application developed for SYSC 4806.
+Merchants create and edit shops, manage products and inventory, and upload
+pictures. Customers browse/search shops, view product details, and submit
+ratings and reviews. The final product is a catalog and review application.
 
-## Run in IntelliJ
+The application uses Java 17, Spring Boot, Thymeleaf, PostgreSQL for
+shops/products/images, and MongoDB for reviews. Java 21 is also supported by
+the Java 17 build target.
 
-1. Extract the ZIP and open the folder containing `pom.xml` in IntelliJ.
-2. Import it as a Maven project and choose JDK 17 or 21.
-3. Run `MiniShopifyApplication`.
-4. Visit http://localhost:8080 (redirects to `/merchant`).
+[Deployed application](https://minishopify4806-aygwdka8gyhag3bg.northcentralus-01.azurewebsites.net/merchant)
+| [Team Kanban board](https://github.com/users/NoblefaceRenua/projects/4/views/1)
 
-The project targets Java 17 bytecode, which also runs on Java 21. Keep the CI,
-Maven compiler settings, and Azure runtime compatible when integrating with your
-team's project. This is a standalone contribution; do not overwrite your team's
-existing `pom.xml`, application entry point, or workflow without integrating them.
+## Final milestone scope
 
-## Build, test, package, and run
+Implemented:
 
-With Maven installed:
+- Create and edit shops with names, descriptions, and categories/tags.
+- Normalize tags to lowercase and remove duplicates.
+- Browse shops and search names/tags using case-insensitive substring matching.
+- Create, edit, and delete products; manage CAD prices and inventory quantities.
+- Upload real PNG/JPEG pictures up to 5 MB, check their contents, and store
+  them in PostgreSQL. Product edits can retain the existing picture.
+- Browse shop catalogs and product details with pictures, descriptions,
+  prices, and available stock.
+- Submit customer names, ratings from 1 to 5, and reviews; display newest first.
+- Validate forms and review content on the server.
+- Keep product details available when reviews cannot load, with a retry link.
+  Review submission is disabled during the outage. Failed submissions show a
+  message and keep the entered text visible, including during an ongoing outage.
+- Remove reviews before deleting their product. If review cleanup fails, retain
+  the product and show an error so deletion can be retried.
+- Automated unit/MVC integration tests, an ORM schema check, and an optional
+  real MongoDB persistence test.
+- GitHub Actions build/test workflows and Azure App Service deployment.
+
+Outside the final scope: accounts/login, merchant ownership permissions, carts,
+checkout, orders, payments, shop deletion, and review moderation. The UI exposes
+the implemented catalog and review flows.
+
+This is an academic prototype. Anyone who can access it can use merchant actions,
+and reviews do not require a verified customer account.
+
+## Run locally
+
+Prerequisites: JDK 17 or 21 and Docker Compose for the local databases. The Maven
+wrapper is included; a separate Maven installation is optional.
+
+1. Start PostgreSQL and MongoDB from the repository root:
+
+   ```bash
+   docker compose up -d
+   docker compose ps
+   ```
+
+   Wait for both services to be healthy. Data persists in named volumes.
+   PostgreSQL uses the local development credentials in `docker-compose.yml`;
+   the MongoDB port is bound to `127.0.0.1`.
+
+2. Set the review connection in the same terminal that will run the application.
+
+   PowerShell:
+
+   ```powershell
+   $env:MONGODB_URI = 'mongodb://localhost:27017'
+   ```
+
+   macOS/Linux:
+
+   ```bash
+   export MONGODB_URI='mongodb://localhost:27017'
+   ```
+
+   For MongoDB Atlas, use your Atlas connection string instead. The application
+   does not automatically load a `.env` file.
+
+3. Build, test, and run.
+
+   Windows PowerShell:
+
+   ```powershell
+   .\mvnw.cmd clean verify
+   java -jar target/mini-shopify.jar
+   ```
+
+   macOS/Linux:
+
+   ```bash
+   chmod +x mvnw
+   ./mvnw clean verify
+   java -jar target/mini-shopify.jar
+   ```
+
+   With Maven installed, `mvn clean verify` also works.
+
+4. Visit http://localhost:8080, which redirects to `/merchant`.
+
+In IntelliJ, import `pom.xml`, select JDK 17 or 21, set `MONGODB_URI` in the
+`MiniShopifyApplication` run configuration, start the databases, and run that
+class. Stop the local databases with `docker compose stop` when finished.
+
+## Configuration
+
+| Environment variable | Default / purpose |
+| --- | --- |
+| `DB_URL` | `jdbc:postgresql://localhost:5432/minishopify` |
+| `DB_USERNAME` | `minishopify` for local development |
+| `DB_PASSWORD` | `minishopify` for local development |
+| `MONGODB_URI` | Required application connection string |
+| `MONGODB_DATABASE` | `minishopify_reviews` |
+| `REVIEW_TIMEOUT_MS` | `3000`; server selection, connection, and socket read timeout, each in milliseconds |
+| `PORT` | `8080` |
+
+Azure App Service supplies production database credentials and connection strings
+through environment variables. The committed credentials are for local Compose
+development only. Hibernate uses `ddl-auto=update` for the application and
+`create-drop` for the isolated H2 test database.
+
+## Testing
+
+`clean verify` runs the default tests and packages the executable JAR. Relational
+tests use a separate in-memory H2 database. Review MVC tests mock the MongoDB
+repository to check success, validation, outages, and deletion retries without
+a running MongoDB server.
+
+The real MongoDB persistence test is opt-in. It verifies BSON mappings, review
+round trips, newest-first ordering, product-specific cleanup, and preservation
+of another product's reviews. Start local Compose MongoDB, then run:
+
+```powershell
+$env:MONGODB_TEST_URI = 'mongodb://localhost:27017'
+.\mvnw.cmd '-Dtest=ProductReviewPersistenceTest' test
+Remove-Item Env:MONGODB_TEST_URI
+```
+
+On macOS/Linux:
 
 ```bash
-mvn clean verify
-java -jar target/mini-shopify.jar
+MONGODB_TEST_URI='mongodb://localhost:27017' ./mvnw -Dtest=ProductReviewPersistenceTest test
 ```
 
-With the included wrapper on macOS/Linux:
-
-```bash
-chmod +x mvnw
-./mvnw clean verify
-java -jar target/mini-shopify.jar
-```
-
-Windows: `mvnw.cmd clean verify`.
-
-IntelliJ's Maven panel can also run Lifecycle -> verify. The tests use a separate
-in-memory H2 database and do not erase your application's saved data.
-
-## Implemented
-
-- Shop form: name, description, and comma-separated categories/tags.
-- Normalized lowercase tags, with duplicate tags removed.
-- Merchant dashboard showing stored shops.
-- Product form: name, description, price in CAD, inventory quantity, picture.
-- Actual PNG/JPEG upload (up to 5 MB), stored in the database.
-- Product picture endpoint; pictures are checked using their content.
-- Shop catalog with picture, description, price, and stock quantity.
-- Server-side form validation for required fields, positive prices, and
-  nonnegative inventory.
-- MVC integration tests and a service unit test.
-- GitHub Actions workflow to test and package on pushes and pull requests.
-
-## Prototype limitations and teammate scope
-
-This is a shared merchant prototype: there is no login, merchant ownership check,
-or access control. Anyone with the URL can create shops and add products. Shop
-names are not unique. Categories/tags are a comma-separated string in `Shop.tags`.
-There is no product editing/deletion, customer search, customer-facing shop page,
-cart, checkout, order model, payment, or inventory decrement during purchase yet.
-The merchant catalog is a preview of saved products. Do not treat stock validation
-on product creation as the final purchase-inventory rule.
-
-See [INTEGRATION.md](INTEGRATION.md) before combining contributions.
-
-## Local persistence
-
-The default database is a persistent H2 file under `./data/`. Products, pictures,
-and shops survive a normal stop/start. Do not commit these database files. Run
-the app from the same working directory to reuse that data.
-
-H2 is suitable for this single-instance prototype. Before introducing multiple
-app instances, use a shared database and plan transactional checkout/inventory
-handling. Hibernate `ddl-auto=update` is a prototype convenience; use versioned
-schema migrations as the application grows.
-
-## Azure setup (not deployed by this ZIP)
-
-Create a separate App Service for Mini-Shopify; the previous AddressBook deployment
-is a different app. Choose Java SE with Java 17 or 21 and the course's Free F1 plan
-where your subscription permits it. Connect your team repository's `main` branch
-through Deployment Center, and keep tests enabled in the generated Maven build.
-
-In App Service environment variables, set:
-
-```text
-SPRING_PROFILES_ACTIVE=azure
-```
-
-The Azure profile stores the H2 file at `/home/minishopify`, under App Service's
-persistent home directory. This design is for one instance. Confirm persistence
-by restarting the app and checking that a test shop and picture still load.
-
-No Azure credentials or deployment secrets are included. Actual deployment and
-the live URL must be set up by your team. The included CI workflow builds and
-tests; it does not deploy on its own.
-
-## Demo
-
-1. Open `/merchant`, then Create a shop.
-2. Enter a name, description, and tags; save.
-3. Add a product with a small PNG/JPEG, price `19.95`, inventory `8`.
-4. Confirm that the catalog shows its details and uploaded picture.
-5. Add another shop and confirm its catalog starts empty.
-6. Show the tests, reviewed feature PR, green CI, and your live Azure version.
+The test creates a randomly named `minishopify_test_...` database and drops it
+afterward. It is skipped when `MONGODB_TEST_URI` is unset. The default suite alone
+does not verify persistence against a live MongoDB server.
 
 ## Model UML
 
-Only model classes appear here. Forms, services, controllers, and repositories are
-intentionally omitted.
+Only the three model classes appear here. All fields and public access/update
+methods are shown; constructors are omitted for readability. The dotted review
+dependency represents its scalar `productId`, not a Java `Product` field or a
+JPA association.
+
+Editable source: [models.mmd](schema%20and%20uml/models.mmd).
 
 ```mermaid
 classDiagram
     class Shop {
-        Long id
-        String name
-        String description
-        String tags
+        <<Entity>>
+        -Long id
+        -String name
+        -String description
+        -String tags
+        +getId() Long
+        +getName() String
+        +getDescription() String
+        +getTags() String
+        +update(String name, String description, String tags) void
     }
     class Product {
-        Long id
-        String name
-        String description
-        BigDecimal price
-        int inventoryQuantity
-        byte[] imageData
-        String imageContentType
-        Shop shop
+        <<Entity>>
+        -Long id
+        -String name
+        -String description
+        -BigDecimal price
+        -int inventoryQuantity
+        -byte[] imageData
+        -String imageContentType
+        -Shop shop
+        +getId() Long
+        +getName() String
+        +getDescription() String
+        +getPrice() BigDecimal
+        +getInventoryQuantity() int
+        +getImageData() byte[]
+        +getImageContentType() String
+        +getShop() Shop
+        +update(String name, String description, BigDecimal price, int inventoryQuantity) void
+        +replaceImage(byte[] imageData, String imageContentType) void
     }
-    Shop "1" <-- "0..*" Product : belongs to
+    class ProductReview {
+        <<Document>>
+        -String id
+        -Long productId
+        -String customerName
+        -int rating
+        -String comment
+        -LocalDateTime createdAt
+        +getId() String
+        +getProductId() Long
+        +getCustomerName() String
+        +getRating() int
+        +getComment() String
+        +getCreatedAt() LocalDateTime
+    }
+    Product "0..*" --> "1" Shop : shop
+    ProductReview ..> Product : productId logical reference
 ```
 
-## H2 database schema
+## PostgreSQL schema generated by Hibernate
 
-Hibernate generates these tables from the entities. Physical column names use
-Spring Boot's default naming strategy.
+[Generated PostgreSQL DDL](schema%20and%20uml/postgresql-schema.sql) is exported
+from the actual `Shop` and `Product` mappings using Hibernate's PostgreSQL
+dialect and Spring Boot's default physical naming strategy. It describes a fresh
+schema, rather than a migration of an existing deployment.
+
+Editable source: [postgresql-schema.mmd](schema%20and%20uml/postgresql-schema.mmd).
 
 ```mermaid
 erDiagram
     SHOPS ||--o{ PRODUCTS : contains
     SHOPS {
-        bigint id PK
-        varchar100 name
-        varchar1000 description
-        varchar250 tags
+        bigint id PK "generated identity; NOT NULL"
+        varchar(100) name "NOT NULL"
+        varchar(1000) description "NOT NULL"
+        varchar(250) tags "NOT NULL"
     }
     PRODUCTS {
-        bigint id PK
-        varchar100 name
-        varchar1000 description
-        decimal12_2 price
-        integer inventory_quantity
-        blob image_data
-        varchar30 image_content_type
-        bigint shop_id FK
+        bigint id PK "generated identity; NOT NULL"
+        varchar(100) name "NOT NULL"
+        varchar(1000) description "NOT NULL"
+        numeric price "precision 12, scale 2; NOT NULL"
+        integer inventory_quantity "NOT NULL"
+        bytea image_data "NOT NULL"
+        varchar(30) image_content_type "NOT NULL"
+        bigint shop_id FK "NOT NULL"
     }
 ```
 
-All listed columns are non-null. IDs are generated by the database. A product
-holds the foreign key `shop_id`; `Shop` has no collection field in this version.
-Fetch a shop's products through `ProductRepository`.
+Mapping patterns used by the ORM:
+
+- `@Entity` and `@Table` map the relational models to `shops` and `products`.
+  Camel-case fields become snake-case columns, such as `inventoryQuantity`
+  to `inventory_quantity`.
+- `GenerationType.IDENTITY` produces `bigint generated by default as identity`
+  primary keys. There is no separate ID table.
+- The unidirectional `@ManyToOne` on `Product.shop` puts the non-null
+  `shop_id` foreign key in `products`. Each product has one shop; each shop
+  can have zero or more products. No join table is needed. `Shop` has no
+  product collection; use `ProductRepository` to retrieve its products.
+- `BigDecimal` with precision 12 and scale 2 becomes `numeric(12,2)`.
+  Plain `byte[]` images become PostgreSQL `bytea`, rather than a BLOB/OID
+  large-object mapping.
+- Every persistent field in these two models is non-null, including primary
+  keys. Length limits are reflected in the `varchar` columns.
+- Tags remain a comma-separated `varchar(250)` field; there is no tag table.
+- No ORM cascade or database `ON DELETE CASCADE` removes MongoDB reviews;
+  cleanup is explicitly performed by the application.
+
+## MongoDB document schema
+
+Spring Data MongoDB maps `ProductReview` to `product_reviews`. Hibernate
+does not create a review table. This diagram describes the stored document
+shape, rather than a MongoDB collection validator.
+
+Editable source: [mongodb-schema.mmd](schema%20and%20uml/mongodb-schema.mmd).
+
+```mermaid
+erDiagram
+    PRODUCT_REVIEWS {
+        ObjectId _id PK "Java String id; generated by MongoDB driver"
+        long productId "logical reference to PostgreSQL products.id"
+        string customerName "required; at most 100 characters"
+        int rating "1 to 5"
+        string comment "required; at most 1000 characters"
+        date createdAt "Java LocalDateTime"
+        string _class "Spring Data type metadata"
+    }
+```
+
+For generated reviews, Java `String id` represents the BSON `ObjectId` stored in
+`_id`. Spring Data also stores `_class` type metadata. `LocalDateTime` is
+converted to a BSON date using the application's default time zone; BSON dates
+have millisecond precision and do not retain a time-zone identifier. Required
+content, length, and rating rules are enforced by the service rather than a
+MongoDB validator.
+
+`productId` is a logical reference to PostgreSQL `products.id`; neither database
+enforces this cross-database relationship. Deletion removes matching reviews
+first, then the relational product. A review-cleanup failure retains the product
+for retry. The operations are not atomic: a later PostgreSQL failure can leave
+the product without its former reviews, and concurrent review submission can
+race with deletion. Distributed transactions and reconciliation of those races
+are outside this milestone's scope.
+
+## Keeping documentation in sync
+
+When a model changes:
+
+1. Run `mvn -Dtest=ModelSchemaTest test` or the wrapper equivalent. This exports
+   PostgreSQL DDL to `target/generated-postgresql-schema.sql` without a database
+   connection and compares it to the versioned SQL.
+2. Inspect the differences. After accepting the mapping change, regenerate the
+   snapshot with `mvn -Dtest=ModelSchemaTest -Dschema.update=true test`.
+3. Update the Mermaid blocks above and their matching `.mmd` sources. Keep
+   controllers, forms, services, and repositories out of the model UML.
+4. Run `clean verify` and commit the models, diagrams, SQL, and tests together.
+
+## Final demo and acceptance checks
+
+1. Create a shop, search its name/tag, edit its description/tags, and confirm
+   the new values appear.
+2. Add a product with a PNG/JPEG, open its details, and follow its edit/back links.
+3. Edit price and inventory without a new picture; confirm the picture remains.
+   Try invalid price/stock values and confirm validation errors appear.
+4. Submit a review and refresh to confirm persistence. Check newest-first order.
+5. With local Compose, run `docker compose stop mongodb` and reload the product.
+   Details and merchant actions remain available; reviews show an unavailable
+   message instead of claiming that no reviews exist.
+6. Attempt deletion while MongoDB is stopped. Confirm the product is retained
+   and an error appears. Run `docker compose start mongodb`, reload, and retry;
+   confirm the product and its review documents are removed.
+7. Follow visible navigation links/forms and verify missing resources show
+   the application's 404 page.
+8. Show the UML, generated DDL, passing build, and completed Kanban tasks.
+
+See [integration.md](integration.md) for the implemented routes and persistence
+contracts. The existing GitHub Actions workflows test/package changes and deploy
+the main branch to the team's Azure App Service.

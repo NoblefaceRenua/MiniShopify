@@ -1,87 +1,94 @@
-# Teammate integration contract
+# Application integration contract
 
-This ZIP assumes the author of this contribution owns merchant shop/product
-creation, while the teammate owns customer discovery and browsing. Confirm that
-split with your team. If the team has an existing project, merge code into its
-package structure rather than replacing the whole project.
+The final milestone delivers a shared shop catalog and review application.
+See [README.md](README.md) for scope, setup, diagrams, and the demo checklist.
 
-## Shared code
+## Shared models and persistence
 
 Package root: `org.example.minishopify`.
 
-- `model.Shop`: id, name, description, tags (comma-separated lowercase string).
-- `model.Product`: id, name, description, BigDecimal price, inventoryQuantity,
-  imageData, imageContentType, shop.
-- `repository.ShopRepository`: JpaRepository<Shop, Long>.
-- `repository.ProductRepository`: JpaRepository<Product, Long> with
-  `List<Product> findByShopIdOrderByIdAsc(Long shopId)`.
-- `service.ShopService.getShop(id)` returns a shop or HTTP 404.
-- `service.ProductService.listProducts(shopId)` returns products for that shop.
-- `GET /products/{id}/image` returns picture bytes with PNG/JPEG content type.
+- `model.Shop`: JPA entity with id, name, description, and normalized tags.
+- `model.Product`: JPA entity with id, name, description, BigDecimal price,
+  inventoryQuantity, imageData, imageContentType, and shop.
+- `model.ProductReview`: MongoDB document with id, productId, customerName,
+  rating, comment, and createdAt.
+- PostgreSQL stores shops/products/images. MongoDB stores reviews.
+- The product-to-shop relationship is unidirectional. There is no
+  `shop.getProducts()`; query `ProductRepository.findByShopIdOrderByIdAsc(id)`.
+- A review's `productId` is a logical cross-database reference, not a foreign key.
+- Tags are lowercase comma-separated strings. Dashboard search matches
+  substrings in shop names or tags, ignoring case.
+- Inventory stores available quantity, not a SKU or purchase record.
 
-Reuse these entities. Do not create a second Shop/Product entity or another
-database. Update diagrams and tests if you change their fields or relationships.
-The product-to-shop relationship is unidirectional; there is no `shop.getProducts()`.
-The inventory field stores the available quantity, not a SKU or product identifier.
+Reuse the existing models. Update the UML, schema diagrams, versioned
+PostgreSQL DDL, and affected tests when fields or relationships change.
 
-## Existing merchant routes (HTML forms)
+## Implemented HTML routes
 
 | Method | Path | Purpose |
-|---|---|---|
-| GET | `/` | Temporary redirect to merchant dashboard |
-| GET | `/merchant` | List all shops for prototype management |
+| --- | --- | --- |
+| GET | `/` | Redirect to dashboard |
+| GET | `/merchant?q=...` | Browse/search shops |
 | GET | `/merchant/shops/new` | New shop form |
-| POST | `/merchant/shops` | Save shop: name, description, tags |
-| GET | `/merchant/shops/{id}` | Merchant catalog preview |
-| GET | `/merchant/shops/{id}/products/new` | Product form |
-| POST | `/merchant/shops/{id}/products` | Multipart fields: name, description, price, inventoryQuantity, image |
-| GET | `/products/{id}/image` | Product picture |
+| POST | `/merchant/shops` | Create shop |
+| GET | `/merchant/shops/{id}` | Shop catalog |
+| GET | `/merchant/shops/{id}/edit` | Prefilled shop edit form |
+| POST | `/merchant/shops/{id}/edit` | Update shop |
+| GET | `/merchant/shops/{id}/products/new` | New product form |
+| POST | `/merchant/shops/{id}/products` | Create product |
+| GET | `/merchant/shops/{id}/products/{productId}/edit` | Prefilled product edit form |
+| POST | `/merchant/shops/{id}/products/{productId}` | Update product |
+| POST | `/merchant/shops/{id}/products/{productId}/delete` | Remove reviews, then delete product |
+| GET | `/merchant/shops/{id}/product-review/{productId}` | Product details and reviews |
+| POST | `/merchant/shops/{id}/product-review/{productId}/reviews` | Submit review |
+| GET | `/products/{id}/image` | Stored PNG/JPEG bytes |
 
-These POST routes accept form fields, not JSON. A successful save redirects to
-the merchant shop page. Validation errors redisplay the form with messages.
+POST routes accept form fields, not JSON. Product create/update use multipart
+forms with `name`, `description`, `price`, `inventoryQuantity`, and `image`.
+Pictures are required on creation and optional on edit. Shop forms use `name`,
+`description`, and `tags`; reviews use `customerName`, `rating`, and `comment`.
 
-## Customer work
+Successful saves redirect to the relevant shop/product page. Shop/product
+validation errors redisplay the form. Review validation/storage failures redirect
+back with a message and submitted values. Missing products or a product ID
+paired with the wrong shop return 404 before review operations run. These checks
+verify the product/shop relationship; there is no user authentication or
+merchant ownership verification.
 
-Recommended customer routes: `GET /shops?name=...&tag=...` for search and
-`GET /shops/{id}` for a customer-facing shop catalog. These do not collide with
-the merchant routes. Replace HomeController's `/` redirect with the customer home
-page when ready, and keep a link to `/merchant` during this prototype.
+## Review availability and deletion policy
 
-You can add a method to ShopRepository for case-insensitive name search:
+Review reads/writes translate Spring Data storage failures into a dedicated
+service exception. Product pages catch that exception, retain product details,
+and display an unavailable message and retry link. The review form stays visible
+but is disabled while reads are unavailable. Failed submissions retain input and do not claim
+success; users are advised to check reviews before resubmitting because a timeout
+can occur after a write reaches the server.
 
-```java
-List<Shop> findByNameContainingIgnoreCase(String name);
-```
+MongoDB selection, connection, and socket read timeouts each default to 3000 ms
+and can be adjusted with `REVIEW_TIMEOUT_MS`.
 
-For exact tag matching with the current string storage, split `shop.getTags()`
-on commas and compare trimmed values ignoring case. Avoid using substring
-matching for exact tags (for example, `art` should not match `party`). For a larger
-catalog, consider a shared tag table / element collection as a coordinated change.
+`ProductService.deleteProduct` verifies the product's shop, removes reviews
+with `ProductReviewRepository.deleteByProductId`, then deletes the JPA product.
+If review cleanup fails, SQL deletion is not attempted, and the user returns to
+the product with an error. Cleanup can be retried when no reviews remain.
 
-When displaying products, reuse `/products/{id}/image` as the image source, and
-use `ProductRepository.findByShopIdOrderByIdAsc(id)` for catalog data. Avoid
-returning the entities directly as JSON; image bytes and lazy JPA relationships
-should not become part of a catalog JSON response.
+PostgreSQL and MongoDB do not share a transaction. A SQL deletion failure after
+review cleanup can leave reviews already removed. Concurrent review submission
+can also race with deletion. This policy covers ordinary deletion and
+MongoDB-outage paths; it does not provide distributed atomicity.
 
-## Purchase logic for a future sprint
+## Integration and release checks
 
-No checkout code exists here. Validate quantities server-side, combine duplicate
-cart entries, reject unavailable stock, and update stock/order records in one
-transaction. Introduce locking or an optimistic version field before concurrent
-checkout so two buyers cannot both purchase the same remaining item. Do not
-subtract inventory only in browser JavaScript. Add integration tests for successful
-checkout, excessive quantities, duplicate cart lines, and concurrent purchases.
+1. Retain the package root, application entry point, and compatible JDK settings.
+2. Use the existing database configuration and keep production credentials in
+   environment variables.
+3. Run `clean verify`. The H2/MVC suite does not require a live MongoDB server.
+4. Run the opt-in `ProductReviewPersistenceTest` against local MongoDB to
+   verify document mappings, ordering, and cleanup; see the README command.
+5. Update diagrams/DDL with the models and review the demo checklist.
+6. Open a PR, follow the team's review process, and deploy integrated main
+   through the existing Azure workflow.
 
-## Merge checklist
-
-1. Match the base package with the team's application scanning root.
-2. Add the five Spring starters, H2 runtime, and test dependency from this POM
-   only if missing; retain the team's compatible Spring Boot version.
-3. Agree on the shared entity field names before writing customer templates.
-4. Integrate properties carefully; keep the test database isolated.
-5. Run all tests and verify the packaged JAR.
-6. Open a feature PR and obtain two teammate reviews before merging.
-7. Deploy the integrated main branch to the team's Mini-Shopify App Service.
-
-No customer code, cloud resource, GitHub issue, PR, or deployment is created by
-extracting this project. Those must be added through your team's repository.
+Accounts, checkout, orders, payments, shop deletion, and review moderation are
+outside the final milestone. There are no customer `/shops` routes in this build;
+customer browsing uses the implemented catalog routes above.
