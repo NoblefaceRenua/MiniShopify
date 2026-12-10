@@ -4,11 +4,13 @@ package org.example.minishopify.web;
 import org.example.minishopify.model.Product;
 import org.example.minishopify.service.ProductReviewService;
 import org.example.minishopify.service.ProductService;
+import org.example.minishopify.service.ReviewStorageUnavailableException;
 import org.example.minishopify.service.ShopService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import java.util.List;
 
 @Controller
 public class ProductReviewController {
@@ -36,7 +38,13 @@ public class ProductReviewController {
 
         model.addAttribute("shop", shops.getShop(id));
         model.addAttribute("product", product);
-        model.addAttribute("reviews", reviews.getReviews(productId));
+        try {
+            model.addAttribute("reviews", reviews.getReviews(productId));
+            model.addAttribute("reviewsAvailable", true);
+        } catch (ReviewStorageUnavailableException ex) {
+            model.addAttribute("reviews", List.of());
+            model.addAttribute("reviewsAvailable", false);
+        }
 
         return "merchant/product-review";
     }
@@ -58,9 +66,21 @@ public class ProductReviewController {
                     "reviewMessage", "Your review has been submitted!");
         } catch (IllegalArgumentException ex) {
             redirect.addFlashAttribute("reviewError", ex.getMessage());
+            retainReview(redirect, customerName, rating, comment);
+        } catch (ReviewStorageUnavailableException ex) {
+            redirect.addFlashAttribute("reviewError",
+                    "We could not confirm your review was saved. Please check the reviews before submitting again.");
+            retainReview(redirect, customerName, rating, comment);
         }
 
         return "redirect:/merchant/shops/" + id
                 + "/product-review/" + productId;
+    }
+
+    private void retainReview(RedirectAttributes redirect, String customerName,
+                              int rating, String comment) {
+        redirect.addFlashAttribute("reviewCustomerName", customerName);
+        redirect.addFlashAttribute("reviewRating", rating);
+        redirect.addFlashAttribute("reviewComment", comment);
     }
 }

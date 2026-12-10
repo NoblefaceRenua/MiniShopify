@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title th:text="${product.name}"></title>
   <link rel="stylesheet" th:href="@{/style.css}">
 </head>
@@ -13,10 +14,14 @@
     ← Back to shop
   </a>
 
-  <p class="success" th:if="${reviewMessage}"
+  <p class="success" role="status" th:if="${message}" th:text="${message}"></p>
+
+  <p class="error" role="alert" th:if="${productError}" th:text="${productError}"></p>
+
+  <p class="success" role="status" th:if="${reviewMessage}"
      th:text="${reviewMessage}"></p>
 
-  <p class="error" th:if="${reviewError}"
+  <p class="error" role="alert" th:if="${reviewError}"
      th:text="${reviewError}"></p>
 
   <!-- Product details -->
@@ -65,7 +70,15 @@
 
     <h2>Customer Reviews</h2>
 
-    <p th:if="${#lists.isEmpty(reviews)}">
+    <p class="error" role="status" th:unless="${reviewsAvailable}">
+      Reviews are temporarily unavailable. Please try again later.
+    </p>
+    <a th:unless="${reviewsAvailable}"
+       th:href="@{/merchant/shops/{id}/product-review/{pid}(id=${shop.id},pid=${product.id})}">
+      Try loading reviews again
+    </a>
+
+    <p th:if="${reviewsAvailable and #lists.isEmpty(reviews)}">
       No reviews yet. Be the first to leave one!
     </p>
 
@@ -96,30 +109,34 @@
     <form method="post"
           th:action="@{/merchant/shops/{id}/product-review/{pid}/reviews
               (id=${shop.id}, pid=${product.id})}">
+      <fieldset th:disabled="${!reviewsAvailable}">
 
       <label for="customerName">Your Name</label>
       <input id="customerName"
              name="customerName"
+             th:value="${reviewCustomerName}"
              type="text"
              maxlength="100"
              required>
 
       <label for="rating">Rating</label>
       <select id="rating" name="rating" required>
-        <option value="5">5 - Excellent</option>
-        <option value="4">4 - Good</option>
-        <option value="3">3 - Average</option>
-        <option value="2">2 - Poor</option>
-        <option value="1">1 - Terrible</option>
+        <option value="5" th:selected="${reviewRating == null or reviewRating == 5}">5 - Excellent</option>
+        <option value="4" th:selected="${reviewRating == 4}">4 - Good</option>
+        <option value="3" th:selected="${reviewRating == 3}">3 - Average</option>
+        <option value="2" th:selected="${reviewRating == 2}">2 - Poor</option>
+        <option value="1" th:selected="${reviewRating == 1}">1 - Terrible</option>
       </select>
 
       <label for="comment">Your Review</label>
       <textarea id="comment"
                 name="comment"
+                th:text="${reviewComment}"
                 maxlength="1000"
                 required></textarea>
 
       <button type="submit">Submit Review</button>
+      </fieldset>
     </form>
 
   </section>
