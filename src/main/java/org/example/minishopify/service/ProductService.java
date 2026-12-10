@@ -7,7 +7,11 @@ import javax.imageio.ImageIO;
 import org.example.minishopify.model.Product;
 import org.example.minishopify.model.Shop;
 import org.example.minishopify.repository.ProductRepository;
+import org.example.minishopify.repository.ProductReviewRepository;
 import org.example.minishopify.web.ProductForm;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -15,12 +19,16 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class ProductService {
+    private static final Logger log = LoggerFactory.getLogger(ProductService.class);
     private final ProductRepository products;
     private final ShopService shops;
+    private final ProductReviewRepository reviews;
 
-    public ProductService(ProductRepository products, ShopService shops) {
+    public ProductService(ProductRepository products, ShopService shops,
+                          ProductReviewRepository reviews) {
         this.products = products;
         this.shops = shops;
+        this.reviews = reviews;
     }
 
     public List<Product> listProducts(Long shopId) {
@@ -96,10 +104,15 @@ public class ProductService {
         return products.save(product);
     }
 
-    public void deleteProduct(Long shopID, Long productID){
-        Product product = getProductInShop(shopID, productID);
-        if (!product.getShop().getId().equals(shopID)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found");
+    public void deleteProduct(Long shopId, Long productId) {
+        Product product = getProductInShop(shopId, productId);
+        // MongoDB and PostgreSQL do not share a transaction. Keep the product if
+        // review cleanup fails so the user can retry rather than orphan reviews.
+        try {
+            reviews.deleteByProductId(productId);
+        } catch (DataAccessException ex) {
+            log.warn("Review cleanup failed; retaining product {}.", productId);
+            throw new ReviewStorageUnavailableException(ex);
         }
         products.delete(product);
     }

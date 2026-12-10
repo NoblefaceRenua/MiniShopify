@@ -6,6 +6,7 @@ import org.example.minishopify.model.Shop;
 import org.example.minishopify.repository.ShopRepository;
 import org.example.minishopify.service.ProductReviewService;
 import org.example.minishopify.service.ProductService;
+import org.example.minishopify.service.ReviewStorageUnavailableException;
 import org.example.minishopify.service.ShopService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -114,7 +115,13 @@ public class MerchantController {
 
     @PostMapping("/shops/{id}/products/{productId}/delete")
     public String deleteProduct(RedirectAttributes redirect, @PathVariable Long id, @PathVariable Long productId){
-        products.deleteProduct(id, productId);
+        try {
+            products.deleteProduct(id, productId);
+        } catch (ReviewStorageUnavailableException ex) {
+            redirect.addFlashAttribute("productError",
+                    "Product was not deleted because its reviews could not be removed. Please try again later.");
+            return "redirect:/merchant/shops/" + id + "/product-review/" + productId;
+        }
         redirect.addFlashAttribute("message", "Product deleted.");
         return "redirect:/merchant/shops/" + id;
     }

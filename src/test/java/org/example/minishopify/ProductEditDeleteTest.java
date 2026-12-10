@@ -4,18 +4,22 @@ import java.math.BigDecimal;
 import org.example.minishopify.model.Product;
 import org.example.minishopify.model.Shop;
 import org.example.minishopify.repository.ProductRepository;
+import org.example.minishopify.repository.ProductReviewRepository;
 import org.example.minishopify.repository.ShopRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -26,6 +30,7 @@ class ProductEditDeleteTest {
     @Autowired MockMvc mvc;
     @Autowired ShopRepository shops;
     @Autowired ProductRepository products;
+    @MockitoBean ProductReviewRepository reviews;
 
     private static final byte[] PNG = {(byte) 137, 80, 78, 71, 13, 10, 26, 10};
     private Shop shop;
@@ -83,6 +88,36 @@ class ProductEditDeleteTest {
         mvc.perform(post("/merchant/shops/" + shop.getId() + "/products/" + product.getId() + "/delete"))
                 .andExpect(status().is3xxRedirection());
         assertFalse(products.existsById(product.getId()));
+        verify(reviews).deleteByProductId(product.getId());
+    }
+
+    @Test
+    void failedReviewCleanupKeepsProductAndAllowsDeletionToBeRetried() throws Exception {
+        String deleteUrl = "/merchant/shops/" + shop.getId()
+                + "/products/" + product.getId() + "/delete";
+        String productUrl = "/merchant/shops/" + shop.getId()
+                + "/product-review/" + product.getId();
+        when(reviews.deleteByProductId(product.getId()))
+                .thenThrow(new DataAccessResourceFailureException("private connection details"))
+                .thenReturn(1L);
+
+        var result = mvc.perform(post(deleteUrl))
+                .andExpect(redirectedUrl(productUrl))
+                .andExpect(flash().attribute("productError", containsString("Product was not deleted")))
+                .andReturn();
+        assertTrue(products.existsById(product.getId()));
+        assertFalse(result.getFlashMap().containsKey("message"));
+
+        mvc.perform(get(productUrl).flashAttrs(result.getFlashMap()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Product was not deleted")))
+                .andExpect(content().string(containsString("Novel")));
+
+        mvc.perform(post(deleteUrl))
+                .andExpect(redirectedUrl("/merchant/shops/" + shop.getId()))
+                .andExpect(flash().attribute("message", "Product deleted."));
+        assertFalse(products.existsById(product.getId()));
+        verify(reviews, times(2)).deleteByProductId(product.getId());
     }
 
     @Test
@@ -90,6 +125,7 @@ class ProductEditDeleteTest {
         mvc.perform(get("/merchant/shops/" + shop.getId() + "/products/" + product.getId() + "/delete"))
                 .andExpect(status().isMethodNotAllowed());
         assertTrue(products.existsById(product.getId()));
+        verify(reviews, never()).deleteByProductId(anyLong());
     }
 
     @Test
@@ -100,5 +136,6 @@ class ProductEditDeleteTest {
         mvc.perform(post("/merchant/shops/" + other.getId() + "/products/" + product.getId() + "/delete"))
                 .andExpect(status().isNotFound());
         assertTrue(products.existsById(product.getId()));
+        verify(reviews, never()).deleteByProductId(anyLong());
     }
 }
