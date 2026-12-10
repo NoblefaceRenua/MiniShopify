@@ -9,4 +9,6 @@ public interface ProductReviewRepository
         extends MongoRepository<ProductReview, String> {
 
     List<ProductReview> findByProductIdOrderByCreatedAtDesc(Long productId);
+
+    long deleteByProductId(Long productId);
 }

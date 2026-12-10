@@ -56,6 +56,18 @@ article img {
 }
 
 /* Forms */
+fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+fieldset:disabled button {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
 form {
     max-width: 620px;
 }

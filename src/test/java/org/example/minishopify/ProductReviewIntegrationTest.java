@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -22,6 +23,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -79,6 +82,7 @@ class ProductReviewIntegrationTest {
     void productPageLoads() throws Exception {
         mvc.perform(get(productUrl))
                 .andExpect(status().isOk())
+                .andExpect(model().attribute("reviewsAvailable", true))
                 .andExpect(view().name("merchant/product-review"))
                 .andExpect(content().string(containsString("Green Shirt")))
                 .andExpect(content().string(containsString("Customer Reviews")))
@@ -224,5 +228,68 @@ class ProductReviewIntegrationTest {
                 .andExpect(status().isNotFound());
 
         verify(reviews, never()).save(any(ProductReview.class));
+    }
+
+    @Test
+    void productDetailsRemainUsableWhenReviewsAreUnavailableAndRecoverOnRetry() throws Exception {
+        when(reviews.findByProductIdOrderByCreatedAtDesc(product.getId()))
+                .thenThrow(new DataAccessResourceFailureException("private connection details"))
+                .thenReturn(List.of());
+
+        mvc.perform(get(productUrl))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("reviewsAvailable", false))
+                .andExpect(content().string(containsString("Green Shirt")))
+                .andExpect(content().string(containsString("19.95")))
+                .andExpect(content().string(containsString("Edit Product")))
+                .andExpect(content().string(containsString("Delete Product")))
+                .andExpect(content().string(containsString("Reviews are temporarily unavailable")))
+                .andExpect(content().string(containsString("href=\"" + productUrl + "\"")))
+                .andExpect(content().string(not(containsString("No reviews yet"))))
+                .andExpect(content().string(matchesPattern("(?s).*<fieldset[^>]*disabled[^>]*>.*")))
+                .andExpect(content().string(not(containsString("private connection details"))));
+
+        mvc.perform(get(productUrl))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("reviewsAvailable", true))
+                .andExpect(content().string(containsString("Submit Review")))
+                .andExpect(content().string(not(matchesPattern("(?s).*<fieldset[^>]*disabled[^>]*>.*"))))
+                .andExpect(content().string(not(containsString("Reviews are temporarily unavailable"))));
+    }
+
+    @Test
+    void failedReviewSubmissionShowsHelpfulMessageAndPreservesInput() throws Exception {
+        when(reviews.save(any(ProductReview.class)))
+                .thenThrow(new DataAccessResourceFailureException("private connection details"));
+
+        var result = mvc.perform(post(productUrl + "/reviews")
+                        .param("customerName", "Avery")
+                        .param("rating", "4")
+                        .param("comment", "Comfortable shirt"))
+                .andExpect(redirectedUrl(productUrl))
+                .andExpect(flash().attribute("reviewCustomerName", "Avery"))
+                .andExpect(flash().attribute("reviewRating", 4))
+                .andExpect(flash().attribute("reviewComment", "Comfortable shirt"))
+                .andExpect(flash().attribute("reviewError", containsString("could not confirm")))
+                .andReturn();
+
+        assertFalse(result.getFlashMap().containsKey("reviewMessage"));
+        mvc.perform(get(productUrl).flashAttrs(result.getFlashMap()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("could not confirm")))
+                .andExpect(content().string(containsString("value=\"Avery\"")))
+                .andExpect(content().string(matchesPattern(
+                        "(?s).*<option value=\"4\"[^>]*selected[^>]*>4 - Good</option>.*")))
+                .andExpect(content().string(matchesPattern(
+                        "(?s).*<textarea[^>]*>Comfortable shirt</textarea>.*")))
+                .andExpect(content().string(not(containsString("private connection details"))));
+
+        when(reviews.findByProductIdOrderByCreatedAtDesc(product.getId()))
+                .thenThrow(new DataAccessResourceFailureException("private connection details"));
+        mvc.perform(get(productUrl).flashAttrs(result.getFlashMap()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("value=\"Avery\"")))
+                .andExpect(content().string(containsString("Comfortable shirt")))
+                .andExpect(content().string(matchesPattern("(?s).*<fieldset[^>]*disabled[^>]*>.*")));
     }
 }

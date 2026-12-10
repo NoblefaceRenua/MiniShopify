@@ -1,14 +1,18 @@
 package org.example.minishopify.service;
 
-import org.example.minishopify.model.Product;
 import org.example.minishopify.model.ProductReview;
 import org.example.minishopify.repository.ProductReviewRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 
 @Service
 public class ProductReviewService {
+
+    private static final Logger log = LoggerFactory.getLogger(ProductReviewService.class);
 
     private final ProductReviewRepository reviews;
     private final ProductService products;
@@ -21,7 +25,12 @@ public class ProductReviewService {
 
     public List<ProductReview> getReviews(Long productId) {
         products.getProduct(productId);
-        return reviews.findByProductIdOrderByCreatedAtDesc(productId);
+        try {
+            return reviews.findByProductIdOrderByCreatedAtDesc(productId);
+        } catch (DataAccessException ex) {
+            log.warn("Could not load reviews for product {}.", productId);
+            throw new ReviewStorageUnavailableException(ex);
+        }
     }
 
     public Long getShopIdForProduct(Long productId) {
@@ -60,6 +69,11 @@ public class ProductReviewService {
                 comment.trim()
         );
 
-        return reviews.save(review);
+        try {
+            return reviews.save(review);
+        } catch (DataAccessException ex) {
+            log.warn("Could not confirm review submission for product {}.", productId);
+            throw new ReviewStorageUnavailableException(ex);
+        }
     }
 }
